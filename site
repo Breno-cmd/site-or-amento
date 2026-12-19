@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OrçaRápido — Gerador de Orçamento Profissional</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* Estilos de impressão otimizados para gerar PDF limpo apenas com o orçamento */
+    @media print {
+      @page {
+        size: A4;
+        margin: 12mm;
+      }
+
+      body {
+        background-color: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      /* Esconde toda a interface de edição, topo e botões */
+      .no-print {
+        display: none !important;
+      }
+
+      /* Garante que o container principal e a área de preview ocupem 100% da folha */
+      main {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+
+      #preview-wrapper {
+        width: 100% !important;
+        position: static !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      #quote-document {
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+      }
+
+      /* Evita quebra estranha dentro da tabela ou blocos importantes */
+      .avoid-break {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+
+    /* Animação suave para toast de notificação */
+    @keyframes slideUp {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-enter {
+      animation: slideUp 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Barra Superior (oculta na impressão) -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-lg shadow-sm">
+          OR
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight text-slate-900 leading-none">
+            Orça<span class="text-blue-600">Rápido</span>
+          </h1>
+          <p class="text-[11px] font-medium text-slate-500 mt-0.5 hidden sm:block">
+            Gerador de Orçamento Profissional
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-save-indicator" type="button" onclick="saveToStorage(true)"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
+          title="Salvar rascunho manualmente">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+          </svg>
+          <span id="save-status-text">Salvo automático</span>
+        </button>
+        <button type="button" onclick="openClearModal()"
+          class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-red-600 hover:bg-red-50 border border-slate-200 transition cursor-pointer">
+          Limpar tudo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Conteúdo Principal: 2 colunas no desktop, empilhado no mobile -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+      <!-- COLUNA ESQUERDA: FORMULÁRIO DE EDIÇÃO (oculta na impressão) -->
+      <section class="no-print lg:col-span-5 space-y-5">
+
+        <!-- Card 1: Dados da Empresa / Profissional -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center gap-2 mb-4">
+            <span class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-bold">1</span>
+            <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Seus Dados (Profissional / Empresa)</h2>
+          </div>
+          <div class="space-y-3.5">
+            <div>
+              <label for="company-name" class="block text-xs font-semibold text-slate-600 mb-1">Nome da Empresa ou Profissional</label>
+              <input id="company-name" type="text" placeholder="Ex: Silva Elétrica & Manutenção"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="company-phone" class="block text-xs font-semibold text-slate-600 mb-1">Telefone / WhatsApp</label>
+                <input id="company-phone" type="tel" placeholder="(91) 99999-0000"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+              </div>
+              <div>
+                <label for="company-city" class="block text-xs font-semibold text-slate-600 mb-1">Cidade / Estado</label>
+                <input id="company-city" type="text" placeholder="Belém - PA"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+              </div>
+            </div>
+            <div>
+              <label for="company-pix" class="block text-xs font-semibold text-slate-600 mb-1">
+                Chave Pix <span class="text-slate-400 font-normal">(opcional)</span>
+              </label>
+              <input id="company-pix" type="text" placeholder="E-mail, CPF/CNPJ, telefone ou chave aleatória"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 2: Dados do Cliente e do Orçamento -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center gap-2 mb-4">
+            <span class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-bold">2</span>
+            <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Cliente &amp; Orçamento</h2>
+          </div>
+          <div class="space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="client-name" class="block text-xs font-semibold text-slate-600 mb-1">Nome do Cliente</label>
+                <input id="client-name" type="text" placeholder="Ex: Maria Oliveira"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+              </div>
+              <div>
+                <label for="client-phone" class="block text-xs font-semibold text-slate-600 mb-1">WhatsApp do Cliente</label>
+                <input id="client-phone" type="tel" placeholder="(91) 98888-1111"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div>
+                <label for="quote-number" class="block text-xs font-semibold text-slate-600 mb-1">Nº Orçamento</label>
+                <input id="quote-number" type="text" placeholder="#001"
+                  class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+              </div>
+              <div>
+                <label for="quote-date" class="block text-xs font-semibold text-slate-600 mb-1">Data</label>
+                <input id="quote-date" type="date"
+                  class="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+              </div>
+              <div>
+                <label for="quote-validity" class="block text-xs font-semibold text-slate-600 mb-1">Validade</label>
+                <input id="quote-validity" type="text" placeholder="7 dias"
+                  class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 3: Lista Dinâmica de Itens / Serviços -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-bold">3</span>
+              <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Itens &amp; Serviços</h2>
+            </div>
+            <button type="button" onclick="addItem()"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+              </svg>
+              Adicionar item
+            </button>
+          </div>
+
+          <div id="items-list" class="space-y-3">
+            <!-- Renderizado dinamicamente via JS -->
+          </div>
+
+          <button type="button" onclick="addItem()"
+            class="mt-3 w-full py-2.5 rounded-xl border border-dashed border-slate-300 text-xs font-semibold text-slate-600 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50/50 transition cursor-pointer">
+            + Adicionar outro serviço ou material
+          </button>
+        </div>
+
+        <!-- Card 4: Desconto e Observações -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center gap-2 mb-4">
+            <span class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-bold">4</span>
+            <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Desconto &amp; Observações</h2>
+          </div>
+
+          <div class="space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="discount-type" class="block text-xs font-semibold text-slate-600 mb-1">Tipo de Desconto</label>
+                <select id="discount-type"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                  <option value="value">Valor fixo (R$)</option>
+                  <option value="percent">Porcentagem (%)</option>
+                </select>
+              </div>
+              <div>
+                <label for="discount-amount" class="block text-xs font-semibold text-slate-600 mb-1">Valor do Desconto</label>
+                <input id="discount-amount" type="number" min="0" step="0.01" placeholder="0,00"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+              </div>
+            </div>
+
+            <div>
+              <label for="quote-notes" class="block text-xs font-semibold text-slate-600 mb-1">Observações / Condições de Pagamento</label>
+              <textarea id="quote-notes" rows="3"
+                placeholder="Ex: 50% de entrada e 50% na entrega do serviço. Garantia de 90 dias."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition resize-y"></textarea>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLUNA DIREITA: PRÉ-VISUALIZAÇÃO AO VIVO + AÇÕES -->
+      <section id="preview-wrapper" class="lg:col-span-7 lg:sticky lg:top-24 space-y-4">
+
+        <!-- Barra de Ações Rápidas (oculta na impressão) -->
+        <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-2">
+            <span class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              Pré-visualização ao vivo
+            </span>
+            <button type="button" onclick="saveToStorage(true)"
+              class="text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer">
+              Salvar rascunho
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button type="button" onclick="printPDF()"
+              class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+              </svg>
+              Baixar / PDF
+            </button>
+
+            <button type="button" id="btn-copy-whatsapp" onclick="copyForWhatsApp()"
+              class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-sm font-semibold transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+              </svg>
+              <span id="copy-btn-text">Copiar p/ WhatsApp</span>
+            </button>
+
+            <button type="button" onclick="sendViaWhatsApp()"
+              class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824z"/>
+              </svg>
+              Enviar no WhatsApp
+            </button>
+          </div>
+        </div>
+
+        <!-- DOCUMENTO PROFISSIONAL (O QUE É IMPRESSO/SALVO EM PDF) -->
+        <article id="quote-document" class="bg-white rounded-2xl border border-slate-200 shadow-md p-6 sm:p-10 text-slate-800">
+
+          <!-- Cabeçalho do Documento -->
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b-2 border-slate-900">
+            <div>
+              <h2 id="prev-company-name" class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                Sua Empresa
+              </h2>
+              <div class="mt-2 space-y-0.5 text-sm text-slate-600">
+                <p id="prev-company-phone"></p>
+                <p id="prev-company-city"></p>
+              </div>
+            </div>
+
+            <div class="sm:text-right bg-slate-50 sm:bg-transparent p-3 sm:p-0 rounded-xl border sm:border-0 border-slate-200">
+              <span class="inline-block px-2.5 py-1 rounded-md bg-blue-600 text-white text-[11px] font-bold uppercase tracking-wider">
+                Orçamento
+              </span>
+              <p id="prev-quote-number" class="mt-2 text-2xl font-extrabold text-slate-900">#001</p>
+              <p class="text-xs text-slate-500 mt-1">
+                Emitido em: <span id="prev-quote-date" class="font-semibold text-slate-700">--/--/----</span>
+              </p>
+            </div>
+          </div>
+
+          <!-- Bloco Cliente & Validade -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 py-5 border-b border-slate-200">
+            <div>
+              <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Cliente</p>
+              <p id="prev-client-name" class="text-base font-bold text-slate-900 mt-0.5">Nome do Cliente</p>
+              <p id="prev-client-phone" class="text-sm text-slate-600"></p>
+            </div>
+            <div class="sm:text-right">
+              <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Validade da Proposta</p>
+              <p id="prev-quote-validity" class="text-base font-bold text-slate-900 mt-0.5">7 dias</p>
+              <p class="text-xs text-slate-500">Valores sujeitos a alteração após o prazo.</p>
+            </div>
+          </div>
+
+          <!-- Tabela de Itens / Serviços -->
+          <div class="py-6">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b-2 border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    <th class="py-2.5 pr-3">Descrição do Item / Serviço</th>
+                    <th class="py-2.5 px-2 text-center w-16">Qtd</th>
+                    <th class="py-2.5 px-2 text-right w-28">Valor Unit.</th>
+                    <th class="py-2.5 pl-2 text-right w-28">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody id="prev-items-body" class="divide-y divide-slate-100 text-sm">
+                  <!-- Preenchido via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Resumo Financeiro (Subtotal, Desconto, Total) -->
+          <div class="avoid-break flex justify-end pt-2 pb-6 border-b border-slate-200">
+            <div class="w-full sm:w-80 space-y-2">
+              <div class="flex justify-between text-sm text-slate-600">
+                <span>Subtotal</span>
+                <span id="prev-subtotal" class="font-medium text-slate-900">R$ 0,00</span>
+              </div>
+              <div id="prev-discount-row" class="flex justify-between text-sm text-emerald-700 hidden">
+                <span id="prev-discount-label">Desconto</span>
+                <span id="prev-discount-value" class="font-semibold">- R$ 0,00</span>
+              </div>
+              <div class="flex items-center justify-between pt-3 mt-2 border-t-2 border-slate-900">
+                <span class="text-sm font-extrabold text-slate-900 uppercase tracking-wide">Total Geral</span>
+                <span id="prev-total" class="text-2xl font-extrabold text-blue-700">R$ 0,00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pix e Observações -->
+          <div class="avoid-break grid grid-cols-1 sm:grid-cols-2 gap-4 pt-6">
+            <div id="prev-pix-box" class="bg-blue-50/70 border border-blue-100 rounded-xl p-4 hidden">
+              <p class="text-[11px] font-bold text-blue-700 uppercase tracking-wider mb-1">Pagamento via Pix</p>
+              <p class="text-xs text-slate-600 mb-1">Chave Pix:</p>
+              <p id="prev-company-pix" class="text-sm font-bold text-slate-900 break-all"></p>
+            </div>
+
+            <div id="prev-notes-box" class="bg-slate-50 border border-slate-200 rounded-xl p-4 hidden">
+              <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Observações &amp; Condições</p>
+              <p id="prev-quote-notes" class="text-xs sm:text-sm text-slate-700 whitespace-pre-line leading-relaxed"></p>
+            </div>
+          </div>
+
+          <!-- Rodapé / Marca d'água Micro-SaaS -->
+          <footer class="avoid-break mt-10 pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
+            <p>Documento gerado eletronicamente sem necessidade de assinatura física.</p>
+            <p class="font-medium text-slate-500">Gerado grátis por <span class="font-bold text-slate-700">OrçaRápido</span></p>
+          </footer>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <!-- Modal customizado para confirmar "Limpar tudo" (sem uso de alert/confirm nativos) -->
+  <div id="clear-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200">
+      <h3 class="text-lg font-bold text-slate-900">Começar novo orçamento?</h3>
+      <p class="text-sm text-slate-600 mt-2">
+        Isso vai apagar os dados atuais do cliente e os itens. Os dados da sua empresa e Pix podem ser mantidos ou apagados.
+      </p>
+      <div class="mt-5 flex flex-col gap-2">
+        <button type="button" onclick="clearClientOnly()"
+          class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition cursor-pointer">
+          Manter meus dados e limpar só o pedido
+        </button>
+        <button type="button" onclick="clearEverything()"
+          class="w-full py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-sm font-semibold transition cursor-pointer">
+          Apagar absolutamente tudo
+        </button>
+        <button type="button" onclick="closeClearModal()"
+          class="w-full py-2 px-4 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-medium transition cursor-pointer">
+          Cancelar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de Notificação -->
+  <div id="toast" class="no-print fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-2.5 rounded-full bg-slate-900 text-white text-sm font-semibold shadow-lg">
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'orcarapido_draft_v1';
+
+    // Retorna a data de hoje no formato YYYY-MM-DD
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // Exemplo real já preenchido para demonstração imediata
+    function getDefaultState() {
+      return {
+        companyName: 'Ramos Soluções Elétricas',
+        companyPhone: '(91) 99123-4567',
+        companyCity: 'Belém - PA',
+        companyPix: '91991234567',
+        clientName: 'Marcos Almeida',
+        clientPhone: '(91) 98456-7890',
+        quoteNumber: '#2026-042',
+        quoteDate: getTodayISO(),
+        quoteValidity: '7 dias',
+        discountType: 'value',
+        discountAmount: '30',
+        notes: '• Pagamento: 50% de entrada na aprovação e 50% na conclusão do serviço.\n• Garantia de 90 dias sobre a mão de obra realizada.\n• Prazo estimado de execução: 1 dia útil.',
+        items: [
+          { id: 1, description: 'Revisão completa de quadro de distribuição e aperto de conexões', qty: 1, price: 220.00 },
+          { id: 2, description: 'Troca de 2 disjuntores bipolares (25A) — material incluso', qty: 2, price: 85.00 },
+          { id: 3, description: 'Instalação de tomada dupla 20A para ar-condicionado', qty: 1, price: 110.00 }
+        ]
+      };
+    }
+
+    let state = loadState();
+    let toastTimer = null;
+
+    // Carrega rascunho do localStorage com segurança
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.items)) {
+            return parsed;
+          }
+        }
+      } catch (err) {
+        console.warn('Não foi possível ler o rascunho salvo:', err);
+      }
+      return getDefaultState();
+    }
+
+    // Salva no localStorage
+    function saveToStorage(showFeedback = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        const statusEl = document.getElementById('save-status-text');
+        if (statusEl) {
+          statusEl.textContent = 'Salvo agora';
+          setTimeout(() => { statusEl.textContent = 'Salvo automático'; }, 1800);
+        }
+        if (showFeedback) {
+          showToast('Rascunho salvo neste navegador!');
+        }
+      } catch (err) {
+        console.warn('Erro ao salvar no localStorage:', err);
+      }
+    }
+
+    // Formata número em Real brasileiro (R$)
+    function formatBRL(value) {
+      const num = Number(value) || 0;
+      return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    // Formata data YYYY-MM-DD para DD/MM/YYYY
+    function formatDateBR(isoDate) {
+      if (!isoDate) return '--/--/----';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    // Escapa HTML para evitar quebra de layout ou XSS
+    function escapeHTML(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Exibe mensagem flutuante (toast)
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('hidden', 'toast-enter');
+      void toast.offsetWidth; // Reinicia animação
+      toast.classList.add('toast-enter');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2600);
+    }
+
+    // Popula os inputs do formulário a partir do state
+    function syncInputsFromState() {
+      document.getElementById('company-name').value = state.companyName || '';
+      document.getElementById('company-phone').value = state.companyPhone || '';
+      document.getElementById('company-city').value = state.companyCity || '';
+      document.getElementById('company-pix').value = state.companyPix || '';
+      document.getElementById('client-name').value = state.clientName || '';
+      document.getElementById('client-phone').value = state.clientPhone || '';
+      document.getElementById('quote-number').value = state.quoteNumber || '';
+      document.getElementById('quote-date').value = state.quoteDate || getTodayISO();
+      document.getElementById('quote-validity').value = state.quoteValidity || '';
+      document.getElementById('discount-type').value = state.discountType || 'value';
+      document.getElementById('discount-amount').value = state.discountAmount || '';
+      document.getElementById('quote-notes').value = state.notes || '';
+      renderItemsForm();
+      renderPreview();
+    }
+
+    // Renderiza a lista editável de itens/serviços
+    function renderItemsForm() {
+      const container = document.getElementById('items-list');
+      if (!state.items.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">Nenhum item adicionado. Clique em "Adicionar item".</p>`;
+        return;
+      }
+
+      container.innerHTML = state.items.map((item, idx) => `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex-1">
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Item / Serviço #${idx + 1}</label>
+              <input type="text" value="${escapeHTML(item.description)}"
+                placeholder="Ex: Manutenção elétrica residencial"
+                oninput="updateItem(${item.id}, 'description', this.value)"
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+            </div>
+            <button type="button" onclick="removeItem(${item.id})"
+              class="mt-5 p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+              title="Remover item">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+              </svg>
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Quantidade</label>
+              <input type="number" min="0.01" step="0.01" value="${escapeHTML(item.qty)}"
+                oninput="updateItem(${item.id}, 'qty', this.value)"
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Valor Unitário (R$)</label>
+              <input type="number" min="0" step="0.01" value="${escapeHTML(item.price)}"
+                oninput="updateItem(${item.id}, 'price', this.value)"
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // Adiciona novo item
+    function addItem() {
+      const nextId = Date.now() + Math.floor(Math.random() * 1000);
+      state.items.push({ id: nextId, description: '', qty: 1, price: 0 });
+      renderItemsForm();
+      renderPreview();
+      saveToStorage();
+    }
+
+    // Remove item pelo id
+    function removeItem(id) {
+      state.items = state.items.filter(item => item.id !== id);
+      renderItemsForm();
+      renderPreview();
+      saveToStorage();
+    }
+
+    // Atualiza campo de um item
+    function updateItem(id, field, value) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      if (field === 'qty' || field === 'price') {
+        item[field] = value === '' ? 0 : parseFloat(value);
+      } else {
+        item[field] = value;
+      }
+      renderPreview();
+      saveToStorage();
+    }
+
+    // Calcula subtotal, desconto e total
+    function calculateTotals() {
+      const subtotal = state.items.reduce((acc, item) => {
+        const q = parseFloat(item.qty) || 0;
+        const p = parseFloat(item.price) || 0;
+        return acc + (q * p);
+      }, 0);
+
+      const rawDiscount = parseFloat(state.discountAmount) || 0;
+      let discountValue = 0;
+
+      if (state.discountType === 'percent') {
+        const clampedPct = Math.min(Math.max(rawDiscount, 0), 100);
+        discountValue = subtotal * (clampedPct / 100);
+      } else {
+        discountValue = Math.min(Math.max(rawDiscount, 0), subtotal);
+      }
+
+      const total = Math.max(subtotal - discountValue, 0);
+      return { subtotal, discountValue, total, rawDiscount };
+    }
+
+    // Atualiza a pré-visualização ao vivo do documento
+    function renderPreview() {
+      document.getElementById('prev-company-name').textContent = state.companyName.trim() || 'Nome da sua empresa';
+      document.getElementById('prev-company-phone').textContent = state.companyPhone.trim() ? `WhatsApp: ${state.companyPhone.trim()}` : '';
+      document.getElementById('prev-company-city').textContent = state.companyCity.trim() || '';
+
+      document.getElementById('prev-quote-number').textContent = state.quoteNumber.trim() || '#001';
+      document.getElementById('prev-quote-date').textContent = formatDateBR(state.quoteDate);
+
+      document.getElementById('prev-client-name').textContent = state.clientName.trim() || 'Cliente';
+      document.getElementById('prev-client-phone').textContent = state.clientPhone.trim() || '';
+      document.getElementById('prev-quote-validity').textContent = state.quoteValidity.trim() || '7 dias';
+
+      // Itens da tabela
+      const tbody = document.getElementById('prev-items-body');
+      if (!state.items.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="4" class="py-6 text-center text-slate-400 text-xs">
+              Adicione itens ou serviços no formulário para exibir aqui.
+            </td>
+          </tr>`;
+      } else {
+        tbody.innerHTML = state.items.map(item => {
+          const qty = parseFloat(item.qty) || 0;
+          const price = parseFloat(item.price) || 0;
+          const lineTotal = qty * price;
+          return `
+            <tr class="hover:bg-slate-50/70">
+              <td class="py-3 pr-3 text-slate-800 font-medium">${escapeHTML(item.description.trim() || 'Serviço / item sem descrição')}</td>
+              <td class="py-3 px-2 text-center text-slate-600">${qty}</td>
+              <td class="py-3 px-2 text-right text-slate-600 whitespace-nowrap">${formatBRL(price)}</td>
+              <td class="py-3 pl-2 text-right font-semibold text-slate-900 whitespace-nowrap">${formatBRL(lineTotal)}</td>
+            </tr>`;
+        }).join('');
+      }
+
+      // Totais
+      const { subtotal, discountValue, total, rawDiscount } = calculateTotals();
+      document.getElementById('prev-subtotal').textContent = formatBRL(subtotal);
+
+      const discountRow = document.getElementById('prev-discount-row');
+      if (discountValue > 0) {
+        discountRow.classList.remove('hidden');
+        document.getElementById('prev-discount-label').textContent =
+          state.discountType === 'percent' ? `Desconto (${rawDiscount}%)` : 'Desconto';
+        document.getElementById('prev-discount-value').textContent = `- ${formatBRL(discountValue)}`;
+      } else {
+        discountRow.classList.add('hidden');
+      }
+
+      document.getElementById('prev-total').textContent = formatBRL(total);
+
+      // Bloco Pix
+      const pixBox = document.getElementById('prev-pix-box');
+      if (state.companyPix.trim()) {
+        pixBox.classList.remove('hidden');
+        document.getElementById('prev-company-pix').textContent = state.companyPix.trim();
+      } else {
+        pixBox.classList.add('hidden');
+      }
+
+      // Bloco Observações
+      const notesBox = document.getElementById('prev-notes-box');
+      if (state.notes.trim()) {
+        notesBox.classList.remove('hidden');
+        document.getElementById('prev-quote-notes').textContent = state.notes.trim();
+      } else {
+        notesBox.classList.add('hidden');
+      }
+    }
+
+    // Gera texto formatado com emojis para WhatsApp
+    function buildWhatsAppMessage() {
+      const { subtotal, discountValue, total, rawDiscount } = calculateTotals();
+      const lines = [];
+
+      lines.push(`📄 *ORÇAMENTO ${state.quoteNumber.trim() || '#001'}*`);
+      if (state.companyName.trim()) lines.push(`🏢 *${state.companyName.trim()}*`);
+      if (state.companyPhone.trim()) lines.push(`📞 ${state.companyPhone.trim()}`);
+      lines.push('');
+
+      lines.push(`👤 *Cliente:* ${state.clientName.trim() || 'Não informado'}`);
+      lines.push(`📅 *Data:* ${formatDateBR(state.quoteDate)}`);
+      lines.push(`⏳ *Validade:* ${state.quoteValidity.trim() || '7 dias'}`);
+      lines.push('');
+
+      lines.push('🛠️ *Itens / Serviços:*');
+      state.items.forEach((item, i) => {
+        const qty = parseFloat(item.qty) || 0;
+        const price = parseFloat(item.price) || 0;
+        const desc = item.description.trim() || `Item ${i + 1}`;
+        lines.push(`• ${qty}x ${desc} — *${formatBRL(qty * price)}*`);
+      });
+
+      lines.push('');
+      lines.push(`Subtotal: ${formatBRL(subtotal)}`);
+      if (discountValue > 0) {
+        const label = state.discountType === 'percent' ? `Desconto (${rawDiscount}%)` : 'Desconto';
+        lines.push(`${label}: -${formatBRL(discountValue)}`);
+      }
+      lines.push(`💰 *TOTAL: ${formatBRL(total)}*`);
+
+      if (state.companyPix.trim()) {
+        lines.push('');
+        lines.push(`💳 *Chave Pix:* ${state.companyPix.trim()}`);
+      }
+
+      if (state.notes.trim()) {
+        lines.push('');
+        lines.push(`📝 *Observações:*\n${state.notes.trim()}`);
+      }
+
+      lines.push('');
+      lines.push('_Gerado grátis por OrçaRápido_');
+
+      return lines.join('\n');
+    }
+
+    // Copiar para área de transferência (usando execCommand como fallback seguro)
+    function copyForWhatsApp() {
+      const text = buildWhatsAppMessage();
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch (err) {
+        copied = false;
+      }
+      document.body.removeChild(textarea);
+
+      const btnText = document.getElementById('copy-btn-text');
+      const btn = document.getElementById('btn-copy-whatsapp');
+      if (copied) {
+        btnText.textContent = 'Copiado!';
+        btn.classList.remove('bg-blue-50', 'text-blue-700', 'border-blue-200');
+        btn.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+        showToast('Resumo copiado para colar no WhatsApp!');
+        setTimeout(() => {
+          btnText.textContent = 'Copiar p/ WhatsApp';
+          btn.classList.add('bg-blue-50', 'text-blue-700', 'border-blue-200');
+          btn.classList.remove('bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+        }, 2200);
+      } else {
+        showToast('Não foi possível copiar automaticamente.');
+      }
+    }
+
+    // Abre WhatsApp direto com mensagem pronta
+    function sendViaWhatsApp() {
+      const message = encodeURIComponent(buildWhatsAppMessage());
+      const rawPhone = (state.clientPhone || '').replace(/\D/g, '');
+      let url = `https://wa.me/?text=${message}`;
+      if (rawPhone.length >= 10) {
+        const phoneWithDDI = rawPhone.startsWith('55') ? rawPhone : `55${rawPhone}`;
+        url = `https://wa.me/${phoneWithDDI}?text=${message}`;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    // Imprimir / Salvar como PDF
+    function printPDF() {
+      window.print();
+    }
+
+    // Controles do modal "Limpar tudo"
+    function openClearModal() {
+      const modal = document.getElementById('clear-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeClearModal() {
+      const modal = document.getElementById('clear-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function clearClientOnly() {
+      state.clientName = '';
+      state.clientPhone = '';
+      state.quoteNumber = `#${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`;
+      state.quoteDate = getTodayISO();
+      state.discountAmount = '';
+      state.items = [{ id: Date.now(), description: '', qty: 1, price: 0 }];
+      syncInputsFromState();
+      saveToStorage();
+      closeClearModal();
+      showToast('Novo orçamento pronto para preencher!');
+    }
+
+    function clearEverything() {
+      state = {
+        companyName: '',
+        companyPhone: '',
+        companyCity: '',
+        companyPix: '',
+        clientName: '',
+        clientPhone: '',
+        quoteNumber: '#001',
+        quoteDate: getTodayISO(),
+        quoteValidity: '7 dias',
+        discountType: 'value',
+        discountAmount: '',
+        notes: '',
+        items: [{ id: Date.now(), description: '', qty: 1, price: 0 }]
+      };
+      syncInputsFromState();
+      saveToStorage();
+      closeClearModal();
+      showToast('Todos os campos foram limpos.');
+    }
+
+    // Conecta os inputs ao estado e ao salvamento automático
+    function bindInputs() {
+      const fieldMap = [
+        ['company-name', 'companyName'],
+        ['company-phone', 'companyPhone'],
+        ['company-city', 'companyCity'],
+        ['company-pix', 'companyPix'],
+        ['client-name', 'clientName'],
+        ['client-phone', 'clientPhone'],
+        ['quote-number', 'quoteNumber'],
+        ['quote-date', 'quoteDate'],
+        ['quote-validity', 'quoteValidity'],
+        ['discount-type', 'discountType'],
+        ['discount-amount', 'discountAmount'],
+        ['quote-notes', 'notes']
+      ];
+
+      fieldMap.forEach(([elId, key]) => {
+        const el = document.getElementById(elId);
+        el.addEventListener('input', () => {
+          state[key] = el.value;
+          renderPreview();
+          saveToStorage();
+        });
+        el.addEventListener('change', () => {
+          state[key] = el.value;
+          renderPreview();
+          saveToStorage();
+        });
+      });
+    }
+
+    // Inicialização
+    window.addEventListener('DOMContentLoaded', () => {
+      syncInputsFromState();
+      bindInputs();
+    });
+  </script>
+</body>
+</html>
